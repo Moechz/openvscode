@@ -40,10 +40,40 @@ def chk(cond, msg):
         errs.append(msg)
 
 
-# ---- exactly the four required files at the archive root -------------------
+# ---- the four required files at the archive root (+ optional webui.bz2) ----
+# The official Docker spec needs four top-level files. App Center review item
+# F22 additionally requires the front-end bundle `webui.bz2` whenever
+# config.ini declares an access path; the official self-test tool accepts it as
+# an extra top-level entry. Nothing else may appear.
+REQUIRED_FILES = {"config.ini", f"{appid}.lang", f"{appid}.svg", "docker-compose.yml"}
 names = sorted(p.name for p in stage.iterdir())
-chk(names == sorted(["config.ini", f"{appid}.lang", f"{appid}.svg", "docker-compose.yml"]),
-    f"archive must contain exactly 4 required files, got {names}")
+chk(REQUIRED_FILES.issubset(set(names)),
+    f"archive must contain the 4 required files {sorted(REQUIRED_FILES)}, got {names}")
+chk(set(names) <= REQUIRED_FILES | {"webui.bz2"},
+    f"archive must contain only the 4 required files plus webui.bz2, got {names}")
+
+# ---- webui.bz2 (F22) -------------------------------------------------------
+webui = stage / "webui.bz2"
+chk(webui.is_file(), "webui.bz2 front-end bundle is missing (config.ini declares a path; F22)")
+if webui.is_file():
+    chk(webui.stat().st_size <= 64 * 1024,
+        f"webui.bz2 is {webui.stat().st_size} bytes (limit 64 KB for a redirect bundle)")
+    try:
+        import bz2
+        raw = bz2.decompress(webui.read_bytes())
+        import io
+        import tarfile
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as tf:
+            members = [m.name for m in tf.getmembers()]
+            chk("index.html" in members,
+                f"webui.bz2 must contain index.html at the archive root, got {members}")
+            chk(all("/" not in m for m in members),
+                f"webui.bz2 must keep index.html at the root, got {members}")
+            idx = tf.extractfile("index.html").read().decode("utf-8", "replace") \
+                if "index.html" in members else ""
+        chk("<title>" in idx.lower(), "webui.bz2 index.html must carry a <title>")
+    except Exception as e:  # noqa: BLE001 - any parse failure is a package defect
+        errs.append(f"webui.bz2 is not a bzip2-compressed tar: {e}")
 
 # ---- config.ini -------------------------------------------------------------
 raw_cfg = (stage / "config.ini").read_text(encoding="utf-8")

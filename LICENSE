@@ -24,11 +24,19 @@ SOFTWARE.
 Third-party notices
 
 OpenVSCode Server is Copyright its upstream authors and is distributed under
-MIT. This repository only packages the
-official container image `gitpod/openvscode-server:1.105.1` from Docker Hub unmodified; no
-upstream source code is distributed here. All trademarks belong to their owners.
-This is an independent community package, not affiliated with the upstream
-project or TerraMaster.
+MIT. This repository only packages the official multi-arch container image
+`gitpod/openvscode-server:1.105.1` from Docker Hub unmodified; no upstream
+source code is distributed here. The image contains Ubuntu 22.04 userland
+packages and a bundled Node.js runtime, which keep their own licences
+(GPL/LGPL/Apache-2.0/MIT/BSD and others). All trademarks belong to their
+owners. This is an independent community package, not affiliated with Gitpod,
+Microsoft, the Eclipse Foundation or TerraMaster. See NOTICE.md for image
+digests and the T1 CVE status.
+
+The sign-in proxy and token handling in `src/entrypoint.sh`, the build scripts
+and the packaging metadata are original work by Moechz under the MIT licence
+above.
 
 TOSAppSelfTestingTool is an official TerraMaster utility, redistributed here
-unmodified for local package validation.
+unmodified for local package validation; it is not part of the installable
+application package.

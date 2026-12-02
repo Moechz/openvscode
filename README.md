@@ -1,106 +1,198 @@
-# openvscode-for-tos
+# OpenVSCode Server for TerraMaster TOS 7
 
-> TerraMaster TOS 7 App Center — **Docker application** package for
-> [OpenVSCode Server](https://github.com/gitpod-io/openvscode-server).
+TOS 7 App Center package for [OpenVSCode Server](https://github.com/gitpod-io/openvscode-server):
+VS Code in your browser, running on your own NAS.
 
-## What this is
+- **App ID:** `openvscodedocker`
+- **Version:** `1.105.1-4`
+- **Upstream image:** `gitpod/openvscode-server:1.105.1` (Docker Hub, multi-arch, used unmodified)
+- **URL:** `http://<NAS-IP>:8124/`
+- **Architectures:** x86_64 and aarch64 (native image per architecture)
+- **Data:** `/Volume1/DockerAppData/openvscodedocker/workspace`
 
-A four-file TOS Docker application archive (`openvscodedocker.tar.gz`) that installs
-OpenVSCode Server on TOS 7 through the App Center:
+## What it does
 
-- `config.ini` — TOS application metadata (`application_type: docker`, id `openvscodedocker`)
-- `openvscodedocker.lang` — 23-language superset (TOS requires 14)
-- `openvscodedocker.svg` — application icon (274 bytes, 2 SVG elements)
-- `docker-compose.yml` — one service, image `gitpod/openvscode-server:1.105.1`
+OpenVSCode Server serves the VS Code workbench from a Node.js process inside the
+container. In the browser you can:
 
-## How it works
+- open and edit files in the persistent workspace (`/home/workspace`);
+- use the integrated terminal as uid 1000 on the NAS;
+- run git and other command-line tools available in the image;
+- install extensions from the **Open VSX** registry (the default gallery of
+  OpenVSCode Server — not the Microsoft marketplace);
+- keep settings, keybindings and installed extensions across restarts and
+  updates.
 
-| | |
-|---|---|
-| Container image | `gitpod/openvscode-server:1.105.1` (Docker Hub, used unmodified) |
-| Open | `http://<NAS-IP>:8124/` (container port 3000) |
-| Runs as | non-root, `user: "1000:1000"` |
-| Persistent data | `/home/workspace` → `/Volume1/DockerAppData/openvscodedocker/workspace` |
-| Logs | `docker logs openvscodedocker` (stdout/stderr) |
+This package does not change the editor's code. It adds a non-root runtime, a
+persistent workspace, a sign-in gate and the TOS packaging metadata.
 
-`/home/workspace` (mounted from `DockerAppData/openvscodedocker/workspace`) holds your projects, the `.openvscode-server` extensions/settings and `.connection-token`.
+## Install and first start
 
-## Design highlights
+1. Install **DockerEngine** from the App Center if it is not present (the app
+   declares it as a dependency).
+2. Install **OpenVSCode Server** and open `http://<NAS-IP>:8124/`.
+3. The first start creates a random 24-character token in
+   `DockerAppData/openvscodedocker/workspace/.connection-token` (mode `0600`).
+   Read it with the TOS File Manager or over SSH, enter it on the sign-in page,
+   and the editor opens.
+4. Optional: in the editor use **File → Open Folder → `/home/workspace`** to
+   open the persistent workspace. VS Code remembers it for the next session.
 
-- **Non-root.** `user: "1000:1000"`; verified on real hardware (the container reports uid 1000).
-- **Entrypoint wrapper**: generates a random connection token on first start (stored in `workspace/.connection-token`) and passes it with `--connection-token-file`; the URL with `?tkn=…` is printed in the container log.
-- **Fixed image tag, never `:latest`**, Docker Hub only, no `privileged`, no `network_mode: host`, and no Docker socket, no `cap_add`.
-- **Health check** probing the service on container port 3000.
-- **Deterministic build**: GNU tar with uid/gid 0 and zeroed timestamps, gzip without a timestamp, plus the review-standards self-check above.
-- **Token instead of open access.** The upstream container disables the connection token; the wrapper generates one and stores it in the workspace, so the editor is protected by a random URL.
-- **Runs as uid 1000.** The image's `openvscode-server` user matches the TOS application user.
+The token is **not** printed in the container log. To rotate it, delete
+`.connection-token` and restart the container; all browser sessions are
+invalidated. To sign out of the current browser, open
+`http://<NAS-IP>:8124/__logout`.
 
-## Privacy
+The terminal runs as uid 1000 on the NAS. Keep the app on the LAN; for access
+from outside, put a TLS reverse proxy in front of port 8124 and do not expose
+the plain-HTTP port directly.
 
-This application runs entirely on your NAS. It does not include analytics, telemetry or advertising SDKs, and the packaging contains no code that sends data to the packager. Data is only exchanged with the services you configure yourself (for example media servers, notification endpoints or model APIs), and only from the container. Everything the application stores lives in the application data folder described above; removing the app with its data deletes it.
+## Architecture support
 
-## Third-party components
+Both packages are built and submitted:
 
-The package runs the upstream image `gitpod/openvscode-server:1.105.1` unmodified. Its components and their licences are those of the upstream project (https://github.com/gitpod-io/openvscode-server), which is distributed under **MIT**. No upstream source code is redistributed in this repository; only the four packaging files are original work.
+| Architecture | Image manifest | Status |
+|---|---|---|
+| x86_64 | `linux/amd64` → `sha256:236821ee7c8f…` | native |
+| aarch64 | `linux/arm64` → `sha256:4fe9564498fa…` | native |
 
-## Runtime file manifest
+The upstream tag is a multi-arch OCI index
+(`sha256:5e7b8750749f282940a799ed59ccd02fac698ef6744f9113ac01c0ef8e76485e`),
+so the same pinned tag resolves to the native image on each NAS. The aarch64
+package is not an amd64 image in disguise (that would fail with `exec format
+error`).
 
-Everything the application writes on the NAS lives inside its own data
-directory; the container-internal `/tmp` is discarded with the container. The
-table lists what is created and how it behaves. Nothing else is written.
+## Repository layout
 
-| Path | Purpose | Created when | Growth bound | Lifecycle |
-|---|---|---|---|---|
-| `/Volume1/DockerAppData/openvscodedocker/workspace` | OpenVSCode Server application data (everything the container writes outside /tmp) | on first start / on demand | bounded by your own data | persistent; kept on uninstall unless you ask to delete it |
+```text
+.
+├── PRIVACY.md                 # data inventory, retention, rights, third-party endpoints
+├── NOTICE.md                  # licences, image provenance/digests, trademark, T1 status
+├── README.md                  # this file
+├── CHANGELOG.md               # version history, mapped to review codes
+├── LICENSE                    # MIT for the packaging + third-party notes
+├── tosapp.json                # build metadata (version, image, volumes, port, help URL)
+├── src/
+│   ├── config.ini             # TOS application metadata (version/platform placeholders)
+│   ├── openvscodedocker.lang  # 23-language metadata (TOS requires 14)
+│   ├── openvscodedocker.svg   # application icon
+│   ├── docker-compose.yml     # one service, non-root, cap_drop ALL, healthcheck
+│   ├── entrypoint.sh          # token + authentication proxy, embedded into the compose file
+│   └── webui.bz2              # TOS front-end redirect bundle (review item F22)
+├── scripts/
+│   ├── build.sh               # build one architecture + verify.py gate
+│   └── build-dual.sh          # build both architectures + official -c check
+├── tools/verify.py            # package self-check (layout, metadata, compose, icon, webui)
+├── test/
+│   ├── smoke.sh               # functional smoke: sign-in page, health, token flow, editor, /version
+│   └── install-and-verify.sh  # on-device E2E helper (requires root, not run by the build)
+└── TOSAppSelfTestingTool      # TerraMaster's official package checker (unmodified)
+```
+
+The installable archive contains exactly `config.ini`,
+`openvscodedocker.lang`, `openvscodedocker.svg`, `docker-compose.yml` and
+`webui.bz2`; everything else is repository/build material and is not installed.
 
 ## Build
 
-```bash
-scripts/build.sh                  # -> out/openvscodedocker.tar.gz + .sha256
-scripts/build.sh 1.105.1-2   # packaging iteration bump
-scripts/build.sh 1.105.1-1 aarch64
-```
-
-The build stages the four files, substitutes the version/platform placeholders,
-embeds `src/entrypoint.sh` into the compose file (escaping every `$` as `$$`), removes CRLF/BOM/AppleDouble, then runs
-`tools/verify.py`, a review-standards self-check (archive layout, JSON validity,
-required fields, 14+ language coverage, version consistency, Docker-Hub-only
-images, fixed tag, reserved/recommended host ports, non-root user, per-service
-healthcheck/TZ/restart, data path below the application data root, never the
-`/Volume*` wildcard, comment-free sequence blocks, `x-app-meta` position, no
-literal secrets and the SVG size/element limits).
-
-## Local verification
+Requirements: Python 3, GNU tar/gzip/bzip2, and (for the official check) the
+TerraMaster `TOSAppSelfTestingTool` binary. No Docker daemon is needed to build.
 
 ```bash
-./TOSAppSelfTestingTool -c out/openvscodedocker.tar.gz   # official spec check
-bash test/install-and-verify.sh                  # on-device E2E (needs root)
+bash scripts/build-dual.sh 1.105.1-4     # both architectures + official -c on each
+# or one architecture:
+bash scripts/build.sh 1.105.1-4 x86_64
+bash scripts/build.sh 1.105.1-4 aarch64
 ```
 
-> Docker applications cannot be side-loaded through the App Center's manual
-> install page (it accepts `.deb` only); the official self-testing tool's `-i`
-> mode or `docker compose` are the only ways to install one for testing.
+`build.sh` stages the five files, substitutes `@@VERSION@@`/`@@PLATFORM@@`,
+embeds `src/entrypoint.sh` into the compose file (escaping every `$` as `$$`),
+removes CRLF/BOM/AppleDouble, runs `tools/verify.py` and writes
+`out/openvscodedocker.tar.gz` plus its `.sha256`. `build-dual.sh` keeps both
+architecture assets in `out/` as `openvscodedocker_x86_64.tar.gz` and
+`openvscodedocker_aarch64.tar.gz`.
 
-## Store submission checklist
+The build is deterministic: tar entries use uid/gid 0, zero timestamps and mode
+0644, and gzip is written without a timestamp.
 
-1. Public GitHub repo (code + README only).
-2. Release **tag `v1.105.1-1`**, assets `openvscodedocker.tar.gz` +
-   `openvscodedocker.tar.gz.sha256` (Docker asset naming: `<app_id>.tar.gz`, **no
-   platform suffix**).
-3. Developer platform → Add Application: ID `openvscodedocker`, package type Docker,
-   repository URL, architecture `x86_64`.
-4. Version Management → Add Version `1.105.1-1` → automated validation → review.
+## Verification
 
-## License / branding
+```bash
+# official TOS package check (must print "check passed")
+./TOSAppSelfTestingTool -c out/openvscodedocker.tar.gz
 
-OpenVSCode Server is distributed by its upstream authors under **MIT**. The container image is the official image from Docker Hub (`gitpod/openvscode-server:1.105.1`) and is used unmodified; no upstream source code is redistributed here. This packaging is an independent community submission by Moechz and is not affiliated with the upstream project or TerraMaster.
+# isolated runtime: temporary port, temporary data dir, no production data
+python3 /Volume1/projects/docker/issue-watch/stage.py . --timeout 300
 
-## Limitations
+# availability gate: no restart, non-empty page, no fatal logs, then test/smoke.sh
+python3 /Volume1/projects/docker/issue-watch/smoke.py . --timeout 300
 
-- The token is printed in the log and stored in the workspace; delete the file and restart to rotate it.
-- The terminal runs as uid 1000 on the NAS; treat access like SSH access.
-- The UI is plain HTTP; use a TLS reverse proxy for remote access.
+# test/smoke.sh can also be run by hand:
+bash test/smoke.sh http://127.0.0.1:8124
+```
 
----
+`test/smoke.sh` checks the sign-in page, `/__health`, rejection of a wrong
+token, the token → session flow, the editor HTML after sign-in and `/version`.
+It reads the token from the running container (`docker exec`), so it never
+prints the token.
 
-Packaged for TOS 7 by Moechz. Upstream image used unmodified from Docker Hub.
+## Data and uninstall
+
+Everything persistent lives in:
+
+```text
+/Volume1/DockerAppData/openvscodedocker/workspace/
+├── <your projects and files>
+├── .connection-token                 # sign-in token (0600)
+└── .openvscode-server/               # settings, extensions, user data, logs
+```
+
+Uninstalling the application stops and removes the container. The data folder
+is **kept** unless you choose data removal in the App Center (or delete
+`/Volume1/DockerAppData/openvscodedocker` yourself after stopping the
+container). Back up the workspace before uninstalling if you need the files.
+The container's `/tmp` and its image filesystem are disposable.
+
+## Privacy
+
+The short version: no telemetry, no analytics, no account, no update check, no
+upload of workspace files. The editor talks to the **Open VSX** extension
+registry when you search/install/update extensions; the NAS Docker daemon talks
+to **Docker Hub** when the image is pulled; the browser may load static webview
+assets from the VS Code CDN. Extensions you install and commands you run may
+contact their own services. The complete inventory, retention, third-party
+endpoint table (endpoint → data → destination/region), security measures, user
+rights (access/correct/delete/export) and the deletion channel are in
+[PRIVACY.md](PRIVACY.md).
+
+## Notices and licences
+
+- Packaging: **MIT** (see `LICENSE`).
+- Upstream OpenVSCode Server: **MIT**; the image is used unmodified.
+- Image provenance, per-architecture manifest digests, Ubuntu/Node versions,
+  trademark attribution and the **T1 CVE status with the OSV reachability
+  analysis** are in [NOTICE.md](NOTICE.md).
+
+The package is an independent community submission and is not affiliated with
+Gitpod, Microsoft, the Eclipse Foundation or TerraMaster.
+
+## Known issues and limitations
+
+- **T1 / upstream image frozen.** `gitpod/openvscode-server` has not been
+  rebuilt since 2025-10-23; no newer Docker Hub tag exists (upstream source
+  releases up to 1.109.5 exist only as tarballs). OSV reports no critical
+  findings and four high OS CVEs in `apt`, `sudo` and system OpenSSL, all
+  outside the network-facing path; see `NOTICE.md` §5 for the full analysis,
+  compensating controls and follow-up. This is **not** claimed as fixed.
+- The editor is plain HTTP. Use a TLS reverse proxy for remote access.
+- A signed-in session is equivalent to SSH access for uid 1000; protect the
+  token file and NAS accounts.
+- Extensions come from Open VSX, not the Microsoft marketplace; some
+  Microsoft-only extensions are unavailable.
+- The first paint of the full editor depends on the NAS CPU and the browser;
+  the sign-in page itself is static and loads immediately.
+
+## License
+
+MIT for this packaging. Upstream components keep their own licences. See
+`LICENSE` and `NOTICE.md`.

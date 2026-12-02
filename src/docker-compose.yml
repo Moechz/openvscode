@@ -15,9 +15,12 @@
 #           non-root user, no privileged mode, no network_mode: host, no
 #           cap_add, explicit TZ, a healthcheck on the only service, and
 #           x-app-meta as the last block.
-# Wrapper : the image runs VS Code without any connection token; this wrapper generates a random
-#           token on first start, stores it in the workspace and prints the URL with the
-#           token, so the editor is not open to everyone on the network.
+# Wrapper : the image starts the editor with --without-connection-token. This
+#           package keeps the editor bound to 127.0.0.1 and puts an
+#           authentication proxy on the published port: a sign-in page checks
+#           the random token stored in workspace/.connection-token and only
+#           then forwards HTTP/WebSocket traffic to the editor. The token is
+#           never printed in the container log.
 # Escaping: docker compose interpolates ${VAR}/$VAR in compose files, so any
 #           '$' meant for the shell is written '$$'.
 #
@@ -41,14 +44,18 @@ services:
       - "8124:3000"
     environment:
       TZ: "Asia/Shanghai"
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
     volumes:
       - /Volume1/DockerAppData/openvscodedocker/workspace:/home/workspace
     healthcheck:
-      test: ["CMD-SHELL", "curl -s -o /dev/null http://127.0.0.1:3000/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:3000/__health || exit 1"]
       interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 45s
+      retries: 5
+      start_period: 90s
 
 # TOS App Center web metadata (must be the last block of the file):
 # web.port is the published host port above, protocol is http.
