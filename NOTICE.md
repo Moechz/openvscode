@@ -72,9 +72,11 @@ and why it is not exploitable through the network-facing path of this package.
   `openvscode-server-v1.109.5` (2026-02-20). Source tarballs exist, but the
   project does **not** publish a Docker image for it.
 - Docker Hub: `gitpod/openvscode-server:latest` and
-  `gitpod/openvscode-server:1.105.1` resolve to the **same** multi-arch index
-  digest `sha256:5e7b8750…`; tags `1.106.3`, `1.108.2` and `1.109.5` do not
-  exist in the repository. The official image is therefore frozen at 1.105.1.
+  `gitpod/openvscode-server:1.105.1` resolve to the **same per-architecture
+  manifests** (`linux/amd64` `sha256:236821ee…`, `linux/arm64`
+  `sha256:4fe95644…`), so `latest` is still 1.105.1. Tags `1.106.3`, `1.108.2`
+  and `1.109.5` do not exist in the repository. The official image is therefore
+  frozen at 1.105.1.
 - A replacement image cannot be built and published from this environment:
   there is no `docker buildx`/QEMU arm64 emulation, and the Docker Hub push
   channel is not reachable from the build host. The store accepts Docker Hub
